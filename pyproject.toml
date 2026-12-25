@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "splashmon"
+version = "0.1.0"
+description = "A terminal monitor for Splash inference servers: TPS, live sessions, KV and Metal memory."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "splashmon contributors" }]
+keywords = ["splash", "tui", "monitor", "llm", "inference", "apple-silicon"]
+dependencies = [
+    "textual>=0.86",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+]
+
+[project.scripts]
+splashmon = "splashmon.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/splashmon"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
