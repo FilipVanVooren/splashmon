@@ -95,17 +95,26 @@ splashmon --web --web-host 0.0.0.0 # reachable from other machines
 
 ### Views
 
-- **Fleet** *(multi-server only)* — one row per server: state, decode/prefill
-  TPS, session and queue counts, KV pressure, Metal memory, uptime.
-- **Overview** — DECODE and PREFILL tiles with live rate, engine average and
-  sparkline; latency tile (TTFT/ITL p50+p95, draft acceptance); compact tiles
-  for sessions, queue lanes, KV used, Metal, prefix-cache hit rate and request
-  totals. The header line names the selected server, its uptime, pid, thermal
-  and memory pressure.
-- **Sessions** — the live request table described above. The cursor survives
-  refreshes, so you can scroll while data streams.
-- **Memory** — Metal/GPU, KV pool (with active/cache bars), state cache, SSD
-  cache tier, weights residency and governor headroom.
+**Fleet** *(multi-server only)* — one row per server: state, decode/prefill
+TPS, session and queue counts, KV pressure, Metal memory, uptime.
+
+![Fleet](docs/screenshot-fleet.svg)
+
+**Overview** *(screenshot above)* — DECODE and PREFILL tiles with live rate,
+engine average and sparkline; latency tile (TTFT/ITL p50+p95, draft
+acceptance); compact tiles for sessions, queue lanes, KV used, Metal,
+prefix-cache hit rate and request totals. The header line names the selected
+server, its uptime, pid, thermal and memory pressure.
+
+**Sessions** — the live request table described above. The cursor survives
+refreshes, so you can scroll while data streams.
+
+![Sessions](docs/screenshot-sessions.svg)
+
+**Memory** — Metal/GPU, KV pool (with active/cache bars), state cache, SSD
+cache tier, weights residency and governor headroom.
+
+![Memory](docs/screenshot-memory.svg)
 
 ## How it works
 
