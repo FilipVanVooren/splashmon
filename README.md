@@ -30,6 +30,10 @@ holding. Read-only: it never touches your models or queue beyond `GET /status`.
   DFlash2 draft-acceptance rate when the model uses speculative decoding.
 - **Demo mode.** `--demo` runs the whole UI against simulated servers, so you
   can explore (or screenshot) without a GPU or a model on disk.
+- **Web dashboard.** `--web` also serves a single-page dashboard (default
+  <http://127.0.0.1:8765>) with per-server cards, live TPS sparklines, KV/Metal
+  memory bars and active sessions — no extra dependencies, viewable from any
+  browser on the machine (or the LAN with `--web-host 0.0.0.0`).
 
 ## Install
 
@@ -53,10 +57,30 @@ splashmon --api-key ***        # authenticated server (or set SPLASH_API_KEY)
 splashmon --interval 1           # poll every second instead of every 2
 splashmon --demo                 # two simulated servers, no splash needed
 splashmon --demo 3               # three simulated servers
+splashmon --web                  # TUI + web dashboard on :8765
+splashmon --web 9000             # dashboard on another port
+splashmon --web --web-host 0.0.0.0   # expose the dashboard on your LAN
 ```
 
 URLs may be bare `host:port` or full `http(s)://…` URLs. Splash's UNIX-socket
 mode isn't supported yet — run it on TCP.
+
+### Web dashboard
+
+With `--web`, splashmon also serves a single-page dashboard next to the TUI —
+no extra dependencies, just Python's stdlib. Each server gets a card with live
+decode/prefill tok/s and sparklines, TTFT/ITL percentiles, a KV-cache bar
+(active + prefix-cached), Metal/disk/cache stats, request totals and the active
+sessions table; the header aggregates the fleet. It polls independently of the
+TUI and refreshes in the browser at the poll interval.
+
+![Web dashboard](docs/screenshot-web.png)
+
+```
+splashmon --web                     # dashboard on http://127.0.0.1:8765
+splashmon --web 9000                # pick a port
+splashmon --web --web-host 0.0.0.0 # reachable from other machines
+```
 
 ### Keys
 
@@ -103,7 +127,7 @@ reporting a nonsense rate.
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest            # 33 tests: parser, history math, HTTP source, demo feed, UI pilot
+pytest            # tests: parser, history math, HTTP source, demo feed, UI pilot, web dashboard
 ```
 
 Layout:
@@ -114,6 +138,7 @@ src/splashmon/
   client.py   async httpx poller + URL handling
   demo.py     simulated servers emitting real-shaped payloads
   history.py  sparkline buffers + client-side rate derivation
+  web.py      optional single-page web dashboard (--web), stdlib-only
   cli.py      argparse entry point
   ui/         Textual app: app, overview, sessions, memory, fleet, widgets
 ```

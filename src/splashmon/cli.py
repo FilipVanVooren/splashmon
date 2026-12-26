@@ -7,6 +7,7 @@ import os
 import sys
 
 from .client import HttpSource, normalize_url
+from .web import DEFAULT_PORT
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,6 +60,21 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="run against N simulated servers instead of real ones (default N=2)",
     )
+    parser.add_argument(
+        "--web",
+        nargs="?",
+        const=DEFAULT_PORT,
+        default=None,
+        type=int,
+        metavar="PORT",
+        help=f"also serve a single-page web dashboard (default port {DEFAULT_PORT})",
+    )
+    parser.add_argument(
+        "--web-host",
+        default="127.0.0.1",
+        metavar="HOST",
+        help="address the web dashboard binds to (default: 127.0.0.1; use 0.0.0.0 for LAN)",
+    )
     return parser
 
 
@@ -73,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
             print("--demo needs at least 1 server", file=sys.stderr)
             return 2
         source = DemoSource(count=args.demo)
+        make_web_source = lambda: DemoSource(count=args.demo)  # noqa: E731
     else:
         from .ui import SplashmonApp
 
@@ -84,9 +101,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"splashmon: {exc}", file=sys.stderr)
             return 2
         source = HttpSource(raw_urls, api_key=args.api_key)
+        make_web_source = lambda: HttpSource(raw_urls, api_key=args.api_key)  # noqa: E731
+
+    dashboard = None
+    if args.web is not None:
+        from .web import WebDashboard
+
+        dashboard = WebDashboard(
+            make_web_source, interval=args.interval, host=args.web_host, port=args.web
+        )
+        try:
+            url = dashboard.start()
+            print(f"splashmon: web dashboard at {url}")
+        except OSError as exc:
+            print(f"splashmon: web dashboard failed to start: {exc}", file=sys.stderr)
+            dashboard = None
 
     app = SplashmonApp(source, interval=args.interval)
-    app.run()
+    try:
+        app.run()
+    finally:
+        if dashboard is not None:
+            dashboard.stop()
     return 0
 
 
