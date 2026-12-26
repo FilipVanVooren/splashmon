@@ -90,7 +90,7 @@ class SplashmonApp(App):
                 yield SessionsView(id="page-sessions")
             with TabPane("Memory", id="pane-memory"):
                 yield MemoryPage(id="page-memory")
-        yield Footer()
+        yield Footer(show_command_palette=False)
 
     async def on_mount(self) -> None:
         self.overview = self.query_one("#page-overview", OverviewPage)
