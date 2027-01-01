@@ -16,6 +16,7 @@ import sqlite3
 import sys
 import time
 
+from . import __version__
 from .db import DAY, HOUR, MetricsDB, default_db_path
 from .fmt import human_int, millis, pct
 
@@ -55,6 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", metavar="PATH", default=None,
                         help="metrics database file (default: $SPLASHMON_DB or "
                              "~/.local/share/splashmon/splashmon.db)")
+    parser.add_argument("--version", action="version", version=f"splashmon {__version__}",
+                        help="show the version and exit")
     parser.add_argument("--since", default="24h", metavar="SPAN",
                         help="how far back to look: 90m, 24h, 7d, 2w (default: 24h)")
     parser.add_argument("--group", choices=("auto", "hour", "day"), default="auto",

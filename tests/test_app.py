@@ -3,6 +3,7 @@
 import pytest
 from textual.widgets import DataTable
 
+from splashmon import __version__
 from splashmon.demo import DemoSource
 from splashmon.ui import SplashmonApp
 
@@ -27,6 +28,14 @@ async def test_boots_renders_and_quits(app):
         bar = static_text(app.query_one("#statusbar"))
         assert "splashmon" in bar
         assert "server(s)" in bar
+        await pilot.press("q")
+
+
+async def test_status_bar_shows_version(app):
+    async with app.run_test(size=(110, 32)) as pilot:
+        await pilot.pause(0.4)
+        bar = static_text(app.query_one("#statusbar"))
+        assert f"v{__version__}" in bar
         await pilot.press("q")
 
 
