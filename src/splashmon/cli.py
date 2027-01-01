@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 
+from . import __version__
 from .client import HttpSource, normalize_url
 from .web import DEFAULT_PORT
 
@@ -32,6 +33,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="URL",
         help="server(s) to monitor, e.g. 127.0.0.1:8000 or http://host:8000 "
         "(default: http://127.0.0.1:8000)",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"splashmon {__version__}",
+        help="show the version and exit",
     )
     parser.add_argument(
         "--url",

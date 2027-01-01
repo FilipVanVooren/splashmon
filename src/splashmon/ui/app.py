@@ -10,6 +10,7 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.widgets import DataTable, Footer, Static, TabbedContent, TabPane
 
+from .. import __version__
 from ..client import Source
 from ..fmt import clock, human_rate
 from ..history import HISTORY, HistoryStore
@@ -63,6 +64,7 @@ class SplashmonApp(App):
 
     def __init__(self, source: Source, interval: float = 2.0, db: "MetricsDB | None" = None):
         super().__init__()
+        self.sub_title = f"Splash server monitor v{__version__}"
         self.source = source
         self.interval = max(0.25, interval)
         self.store = HistoryStore()
@@ -229,7 +231,7 @@ class SplashmonApp(App):
 
     def _tick_clock(self) -> None:
         bar = self.query_one("#statusbar", StatusBar)
-        parts = [f"[bold]splashmon[/] [dim]{clock()}[/]"]
+        parts = [f"[bold]splashmon[/] [dim]v{__version__} · {clock()}[/]"]
         snaps = [h.last_snapshot for h in self.store.all_histories().values() if h.last_snapshot]
         online = [s for s in snaps if s.online]
         if snaps:
