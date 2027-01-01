@@ -34,6 +34,11 @@ holding. Read-only: it never touches your models or queue beyond `GET /status`.
   <http://127.0.0.1:8765>) with per-server cards, live TPS sparklines, KV/Metal
   memory bars and active sessions — no extra dependencies, viewable from any
   browser on the machine (or the LAN with `--web-host 0.0.0.0`).
+- **Persistent history.** Every poll is recorded to a local SQLite database,
+  so restarting the monitor no longer means starting from scratch: sparklines
+  refill from the database on startup, and `splashmon history` summarises days
+  or weeks of throughput, latency, queueing and request totals. Stdlib-only —
+  no server, no new dependencies.
 
 ## Install
 
@@ -60,6 +65,9 @@ splashmon --demo 3               # three simulated servers
 splashmon --web                  # TUI + web dashboard on :8765
 splashmon --web 9000             # dashboard on another port
 splashmon --web --web-host 0.0.0.0   # expose the dashboard on your LAN
+splashmon history                # last 24 h of recorded metrics, hourly buckets
+splashmon history --since 7d     # last week, daily buckets
+splashmon history --url mac --csv    # one server, machine-readable CSV
 ```
 
 URLs may be bare `host:port` or full `http(s)://…` URLs. Splash's UNIX-socket
@@ -80,6 +88,42 @@ TUI and refreshes in the browser at the poll interval.
 splashmon --web                     # dashboard on http://127.0.0.1:8765
 splashmon --web 9000                # pick a port
 splashmon --web --web-host 0.0.0.0 # reachable from other machines
+```
+
+### Persistent metrics (SQLite)
+
+While the TUI runs, every poll is written to a local SQLite file — by default
+`~/.local/share/splashmon/splashmon.db` (override with `--db PATH` or
+`$SPLASHMON_DB`; `--no-db` disables recording). Two tiers keep the file small
+enough to keep for years:
+
+- **raw samples** — full per-poll resolution for the last couple of hours
+  (`--raw-hours N`, default 2), which is what refills the sparklines after a
+  restart;
+- **hourly rollups** — averages, peaks and cumulative-counter endpoints per
+  server per hour, folded from the raw tier automatically and kept forever
+  (`--rollup-days N` to prune).
+
+The database is opened in WAL mode, so `splashmon history` can read it while
+the monitor is still writing. The recorder lives in the TUI poll loop; demo
+mode never touches the real database.
+
+```
+splashmon history                    # last 24 h, hourly buckets, all servers
+splashmon history --since 7d         # automatic daily buckets beyond 48 h
+splashmon history --group hour       # force hourly buckets
+splashmon history --url mac.local    # substring filter on the server URL
+splashmon history --csv > hist.csv   # plot it wherever you like
+```
+
+Each period row shows sample count, uptime fraction, decode avg/peak tok/s,
+prefill avg, TTFT p50 average, peak concurrent sessions, average KV usage and
+period-over-period deltas of completed requests and generated tokens. The
+database is plain SQLite if you'd rather query it directly:
+
+```bash
+sqlite3 ~/.local/share/splashmon/splashmon.db \
+  "SELECT * FROM hourly ORDER BY hour DESC LIMIT 10;"
 ```
 
 ### Keys
@@ -136,7 +180,7 @@ reporting a nonsense rate.
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-pytest            # tests: parser, history math, HTTP source, demo feed, UI pilot, web dashboard
+pytest            # tests: parser, history math, HTTP source, demo feed, UI pilot, web dashboard, SQLite store, history command
 ```
 
 Layout:
@@ -147,6 +191,8 @@ src/splashmon/
   client.py   async httpx poller + URL handling
   demo.py     simulated servers emitting real-shaped payloads
   history.py  sparkline buffers + client-side rate derivation
+  db.py       local SQLite time series: raw samples + hourly rollups
+  report.py   `splashmon history` aggregates and CSV export
   web.py      optional single-page web dashboard (--web), stdlib-only
   cli.py      argparse entry point
   ui/         Textual app: app, overview, sessions, memory, fleet, widgets
@@ -161,6 +207,6 @@ monitoring.
 - UNIX-socket servers (`unix:…`) not supported yet.
 - No per-conversation grouping yet — Splash exposes requests, not chat
   sessions, over HTTP; ids are shown as-is.
-- History is sparkline-deep only (~4 minutes); longer-lived charts and a
-  Prometheus `/metrics` scrape are planned.
+- Long-lived history lives in the local SQLite db (`splashmon history`);
+  in-TUI long-range charts and a Prometheus `/metrics` scrape are still planned.
 - No alerting/thresholds yet.

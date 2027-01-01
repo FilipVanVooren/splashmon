@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sqlite3
 import sys
 
 from .client import HttpSource, normalize_url
@@ -21,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  splashmon mac.local:8000           # another machine on your LAN\n"
             "  splashmon --url a:8000 --url b:8000   # fleet view over two servers\n"
             "  splashmon --demo                   # simulated servers, no splash needed\n"
+            "  splashmon history --since 7d       # long-lived metrics from the local db\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -75,10 +77,43 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="HOST",
         help="address the web dashboard binds to (default: 127.0.0.1; use 0.0.0.0 for LAN)",
     )
+    parser.add_argument(
+        "--db",
+        metavar="PATH",
+        default=None,
+        help="metrics database file (default: $SPLASHMON_DB or "
+        "~/.local/share/splashmon/splashmon.db)",
+    )
+    parser.add_argument(
+        "--no-db",
+        action="store_true",
+        help="do not record metrics history locally",
+    )
+    parser.add_argument(
+        "--raw-hours",
+        type=int,
+        default=2,
+        metavar="N",
+        help="hours of per-poll samples kept raw before folding into hourly "
+        "rollups (default: 2)",
+    )
+    parser.add_argument(
+        "--rollup-days",
+        type=int,
+        default=0,
+        metavar="N",
+        help="drop hourly rollups older than N days (default: 0 = keep forever)",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["history"]:
+        from .report import run_history
+
+        return run_history(argv[1:])
+
     args = build_parser().parse_args(argv)
 
     if args.demo is not None:
@@ -117,12 +152,35 @@ def main(argv: list[str] | None = None) -> int:
             print(f"splashmon: web dashboard failed to start: {exc}", file=sys.stderr)
             dashboard = None
 
-    app = SplashmonApp(source, interval=args.interval)
+    # Persistent metrics: record every poll so history survives restarts.
+    # Demo mode never touches the real database (simulated data would
+    # pollute it); --no-db opts out entirely.
+    db = None
+    db_path = None
+    if args.demo is None and not args.no_db:
+        from .db import MetricsDB, default_db_path
+
+        db_path = args.db or default_db_path()
+        try:
+            db = MetricsDB(
+                db_path,
+                raw_hours=max(1, args.raw_hours),
+                rollup_days=max(0, args.rollup_days),
+            )
+        except (OSError, sqlite3.Error) as exc:
+            print(f"splashmon: metrics history disabled ({exc})", file=sys.stderr)
+            db = None
+        else:
+            print(f"splashmon: recording metrics to {db_path}")
+
+    app = SplashmonApp(source, interval=args.interval, db=db)
     try:
         app.run()
     finally:
         if dashboard is not None:
             dashboard.stop()
+        if db is not None:
+            db.close()
     return 0
 
 

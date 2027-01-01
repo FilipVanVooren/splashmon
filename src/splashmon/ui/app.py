@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import TYPE_CHECKING
 
 from textual import on
 from textual.app import App, ComposeResult
@@ -11,12 +12,15 @@ from textual.widgets import DataTable, Footer, Static, TabbedContent, TabPane
 
 from ..client import Source
 from ..fmt import clock, human_rate
-from ..history import HistoryStore
+from ..history import HISTORY, HistoryStore
 from ..types import ServerSnapshot
 from .fleet import FleetView
 from .memory import MemoryPage
 from .overview import OverviewPage
 from .sessions import SessionsView
+
+if TYPE_CHECKING:  # pragma: no cover
+    from ..db import MetricsDB
 
 
 class StatusBar(Static):
@@ -57,11 +61,16 @@ class SplashmonApp(App):
         ("p", "toggle_pause", "Pause/resume polling"),
     ]
 
-    def __init__(self, source: Source, interval: float = 2.0):
+    def __init__(self, source: Source, interval: float = 2.0, db: "MetricsDB | None" = None):
         super().__init__()
         self.source = source
         self.interval = max(0.25, interval)
         self.store = HistoryStore()
+        # Optional MetricsDB: records every poll and refills sparklines
+        # after a restart so history continues instead of starting fresh.
+        self.db = db
+        self._db_seeded: set[str] = set()
+        self._db_error_logged = False
         self.selected_url: str | None = None
         self.paused = False
         self._latest_rates: dict = {}
@@ -112,6 +121,52 @@ class SplashmonApp(App):
         if self._task is not None:
             self._task.cancel()
         await self.source.aclose()
+        if self.db is not None:
+            try:
+                self.db.close()
+            except Exception:
+                pass
+
+    # -- persistent metrics ------------------------------------------------------
+
+    def _seed_from_db(self, snapshots: list[ServerSnapshot]) -> None:
+        """Refill each server's sparklines from the database, once per URL.
+
+        Makes a restart continue the picture instead of starting from
+        scratch; the newest live sample is appended by ``observe`` right
+        after the seeded tail.
+        """
+        assert self.db is not None
+        for snap in snapshots:
+            if snap.url in self._db_seeded:
+                continue
+            self._db_seeded.add(snap.url)
+            try:
+                rows = self.db.recent(snap.url, HISTORY)
+            except Exception as exc:
+                self._log_db_error(exc)
+                continue
+            hist = self.store.history(snap.url, snap.label)
+            if hist.decode_spark or hist.prefill_spark:
+                continue
+            for _, decode, prefill in rows:
+                if decode is not None:
+                    hist.decode_spark.append(decode)
+                if prefill is not None:
+                    hist.prefill_spark.append(prefill)
+
+    def _record(self, snapshots: list[ServerSnapshot]) -> None:
+        assert self.db is not None
+        try:
+            self.db.record(snapshots, self._latest_rates)
+        except Exception as exc:
+            # A broken database must never take the monitor down.
+            self._log_db_error(exc)
+
+    def _log_db_error(self, exc: Exception) -> None:
+        if not self._db_error_logged:
+            self._db_error_logged = True
+            self.log.warning("metrics database unavailable: %s", exc)
 
     # -- polling ---------------------------------------------------------------
 
@@ -125,7 +180,11 @@ class SplashmonApp(App):
                     self.log.warning("poll failed: %s", exc)
                     snapshots = []
                 if snapshots:
+                    if self.db is not None:
+                        self._seed_from_db(snapshots)
                     self._latest_rates = self.store.observe_all(snapshots)
+                    if self.db is not None:
+                        self._record(snapshots)
                     if self.selected_url is None or not any(
                         s.url == self.selected_url for s in snapshots
                     ):
